@@ -16,6 +16,9 @@
   published specification (Tan et al., ACS Energy Lett.,
   doi:10.1021/acsenergylett.6c01791, Figure 4).
 
+  Version 1.1.0: the instrument is described once per file; scan subentries
+  no longer link to it. Version 1.0.0 files still validate.
+
   Documented deviations from NXmonopd (intentional), in brief:
   * detector data is NX_NUMBER, not NX_INT, as patterns are azimuthally
     averaged, processed intensities;
@@ -119,7 +122,10 @@
 
         <group name="instrument" type="NXinstrument">
             <attribute name="target" optional="true">
-                <doc>HDF5 path of this group; marks it as the original that the per-scan instrument soft links point to.</doc>
+                <doc>
+                    HDF5 path of this group, in files whose scans carry a soft
+                    link to it (definition version 1.0.0).
+                </doc>
             </attribute>
             <field name="name"/>
             <group name="source" type="NXsource">
@@ -337,15 +343,13 @@
                 the diffraction data and, for inhouse (a laboratory X-ray
                 diffractometer) acquisitions, the beam-monitor record from the
                 EDF header. The measurement setup is invariant
-                during the experiment and is described once at entry level;
-                by convention each subentry carries an HDF5 soft link named
-                "instrument" (with a target attribute) to /entry/instrument
-                rather than a copy. This is documented here rather than
-                declared as an NXDL link: links cannot be optional in the
-                NXDL schema, and pynxtools traverses the soft link and checks
-                its target attribute but does not match a declared link
-                against a linked group, so declaring it would fail every
-                conforming file.
+                during the experiment and is described once, in
+                entry/instrument, which applies to every subentry; it is
+                neither repeated nor linked in them. Only a subentry measured
+                on a different instrument holds an NXinstrument of its own,
+                which then describes that acquisition in place of
+                entry/instrument. (Files of version 1.0.0 carry a soft link
+                named "instrument" in each subentry and remain valid.)
             </doc>
             <attribute name="scan_number" type="NX_INT" optional="true"/>
             <group name="environment" type="NXenvironment">
@@ -448,8 +452,8 @@
                     with both carries both. When a 1D pattern cannot be read
                     the writer leaves this group out and logs an error
                     rather than writing an empty group, so the subentry of an
-                    acquisition without a 2D image then holds only instrument
-                    and environment.
+                    acquisition without a 2D image then holds only its
+                    environment.
                 </doc>
                 <attribute name="signal">
                     <enumeration>

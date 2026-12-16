@@ -1,5 +1,5 @@
 """
-NeXus/HDF5 file writer for the core pipeline: schema 4.0, definition 1.0.0.
+NeXus/HDF5 file writer for the core pipeline: schema 4.0, definition 1.1.0.
 
 Writes the NXoperando_monopd / NXoperando_tofnpd layout of definitions/ (one /entry, one
 scan_NNNNNN NXsubentry per acquisition); definitions/README.md documents the member order
@@ -531,9 +531,6 @@ class NXSWriter:
     def _write_instrument(self, entry: h5py.Group, harvest: Dict[str, Any]) -> None:
         """Write the NXinstrument: source, crystal, detector and the raw-harvest collections."""
         inst = _nx_group(entry, 'instrument', 'NXinstrument')
-        # NeXus linking convention: the linked-to object names its own path
-        # so consumers can tell the original from the per-scan soft links
-        inst.attrs['target'] = '/entry/instrument'
         inst.create_dataset('name', data=str(harvest.get('instrument_name', 'unknown')))
 
         # NXsource fields in NXmonopd order: type, name, probe
@@ -767,12 +764,9 @@ class NXSWriter:
     # --- per-scan subentries ---
 
     def _write_scan(self, entry: h5py.Group, scan: Scan) -> None:
-        """Write one scan NXsubentry: instrument link, environment, EDF monitor, then data."""
+        """Write one scan NXsubentry: environment, EDF monitor, then data."""
         sub = _nx_group(entry, f'scan_{scan.scan_num:06d}', 'NXsubentry')
         sub.attrs['scan_number'] = scan.scan_num
-
-        # Instrument: linked, not copied; the parents put it before the data
-        sub['instrument'] = h5py.SoftLink('/entry/instrument')
 
         self._write_environment(sub, scan)
         self._write_scan_monitor(sub, scan)

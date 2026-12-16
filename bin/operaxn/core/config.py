@@ -19,7 +19,8 @@ GENERATOR_VERSION = "2.0.0"
 
 # 1.0.0: first release, shipped with OperaXN 2.0.0; matches the published
 # specification (Tan et al., ACS Energy Lett., Figure 4).
-DEFINITION_VERSION = "1.0.0"
+# 1.1.0: one instrument per file, no longer linked in each scan; 1.0.0 files still validate.
+DEFINITION_VERSION = "1.1.0"
 DEFINITION_URL_BASE = ("https://github.com/matthewarlopowell/OperaXN/"
                        "blob/main/definitions/")
 
