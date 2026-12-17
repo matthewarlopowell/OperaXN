@@ -1,5 +1,6 @@
 """Schema v4 layout: monopd and tofnpd groups, member order, units and attributes."""
 import os
+import shutil
 
 import h5py
 import numpy as np
@@ -12,7 +13,7 @@ from _helpers import assert_pynxtools_valid, needs_fabio, s, tz_aware, wall
 
 
 def test_monopd_root_and_entry(inhouse_nxs):
-    """@default chains to echem, definition 1.0.0 holds provenance, start_time is tz-aware."""
+    """@default chains to echem, definition 1.1.0 holds provenance, start_time is tz-aware."""
     with h5py.File(inhouse_nxs) as f:
         assert f.attrs.get("default") == "entry"
         e = f["entry"]
@@ -20,7 +21,7 @@ def test_monopd_root_and_entry(inhouse_nxs):
         assert "generator" not in e.attrs and "data_source" not in e.attrs, \
             "v3 provenance attrs left on entry"
         assert s(e["definition"]) == "NXoperando_monopd"
-        assert e["definition"].attrs.get("version") == core.config.DEFINITION_VERSION == "1.0.0"
+        assert e["definition"].attrs.get("version") == core.config.DEFINITION_VERSION == "1.1.0"
         assert e["definition"].attrs.get("URL", "").endswith("NXoperando_monopd.nxdl.xml")
         assert "program_name" not in e, "duplicate of process/program"
         assert wall(e["start_time"]) == "2024-02-05T10:05:00"
@@ -42,7 +43,7 @@ def test_monopd_process(inhouse_nxs):
 
 
 def test_monopd_scan_group(inhouse_nxs):
-    """Scans are NXsubentries linking the instrument, end_time is start + exposure, no repeats."""
+    """Scans are NXsubentries, end_time is start + exposure, no repeats."""
     with h5py.File(inhouse_nxs) as f:
         s1 = f["entry/scan_000001"]
         assert s1.attrs.get("NX_class") == "NXsubentry"
@@ -51,9 +52,31 @@ def test_monopd_scan_group(inhouse_nxs):
         assert wall(env["start_time"]) == "2024-02-05T10:05:00"
         assert wall(env["end_time"]) == "2024-02-05T10:07:00", \
             "end_time should be start + exposure"
-        assert isinstance(s1.get("instrument", getlink=True), h5py.SoftLink)
         for name in ("definition", "title", "start_time", "end_time"):
             assert name not in s1, f"{name} repeated in the subentry"
+
+
+def test_instrument_is_described_once(inhouse_nxs, neutron_nxs, tmp_path):
+    """One NXinstrument per file, none in the scans; a scan may hold its own, or 1.0.0's link."""
+    for path in (inhouse_nxs, neutron_nxs):
+        with h5py.File(path) as f:
+            found = []
+            f.visititems(lambda name, obj: found.append(name)
+                         if obj.attrs.get("NX_class") == "NXinstrument" else None)
+            assert found == ["entry/instrument"]
+            assert not any("instrument" in f[f"entry/{k}"] for k in f["entry"]
+                           if k.startswith("scan_"))
+        for kind in ("linked", "own"):
+            out = str(tmp_path / f"{kind}_{os.path.basename(path)}")
+            shutil.copy(path, out)
+            with h5py.File(out, "r+") as f:
+                scan = f["entry/scan_000001"]
+                if kind == "linked":
+                    f["entry/instrument"].attrs["target"] = "/entry/instrument"
+                    scan["instrument"] = h5py.SoftLink("/entry/instrument")
+                else:
+                    f.copy("entry/instrument", scan, "instrument")
+            assert_pynxtools_valid(out, f"{kind} instrument")
 
 
 def test_monopd_environment(inhouse_nxs):
@@ -202,7 +225,6 @@ def test_tofnpd_entry_and_scan(neutron_nxs):
         env = s1["environment"]
         assert wall(env["start_time"]) == "2024-02-05T10:00:00"
         assert wall(env["end_time"]) == "2024-02-05T10:30:00"
-        assert isinstance(s1.get("instrument", getlink=True), h5py.SoftLink)
         for name in ("definition", "title", "start_time", "end_time", "monitor"):
             assert name not in s1, f"{name} repeated in the subentry"
 
@@ -309,7 +331,7 @@ ENTRY_ORDER = ["title", "start_time", "end_time", "definition",
 INSTRUMENT_ORDER = ["name", "source", "crystal", "detector",
                     "edf_metadata", "synchrotron_metadata"]
 SOURCE_ORDER = ["type", "name", "probe"]
-SCAN_ORDER = ["instrument", "environment", "monitor", "data", "image_source",
+SCAN_ORDER = ["environment", "monitor", "data", "image_source",
               "image_data"]
 ENVIRONMENT_ORDER = ["start_time", "end_time", "voltage", "current",
                      "voltage_min", "voltage_max", "current_min", "current_max",
@@ -367,7 +389,7 @@ def test_monopd_member_order(inhouse_nxs):
         _assert_order(inst, INSTRUMENT_ORDER, "instrument")
         assert _members(inst["source"]) == SOURCE_ORDER
         s1 = e["scan_000001"]
-        assert _members(s1)[:2] == ["instrument", "environment"]
+        assert _members(s1)[0] == "environment"
         _assert_order(s1, SCAN_ORDER, "scan")
         assert _members(s1["environment"])[:2] == ["start_time", "end_time"]
         _assert_order(s1["environment"], ENVIRONMENT_ORDER, "environment")
@@ -408,7 +430,7 @@ def test_tofnpd_member_order(neutron_nxs):
             "description", "detector_number", "distance", "polar_angle"]
         s1 = e["scan_000001"]
         assert _members(s1) == [
-            "instrument", "environment", "bank_1", "bank_1_d", "bank_2", "bank_2_d"]
+            "environment", "bank_1", "bank_1_d", "bank_2", "bank_2_d"]
         assert _members(s1["environment"])[:2] == ["start_time", "end_time"]
         _assert_order(s1["environment"], ENVIRONMENT_ORDER, "environment")
         assert _members(s1["bank_1"]) == ["data", "data_errors", "time_of_flight"]
